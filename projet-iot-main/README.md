@@ -193,6 +193,3 @@ EMAIL_TO=destinataire@email.com
 - [ ] Authentification dashboard (JWT)
 - [ ] Assistant NLP (Claude API) — requêtes en langage naturel sur les données
 
-## Auteur
-
-**Amenflh** — [GitHub](https://github.com/Amenflh)
