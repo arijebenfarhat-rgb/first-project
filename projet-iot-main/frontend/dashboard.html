@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>IoT Cuisine — Dashboard v2</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<style>
+  :root {
+    --bg:      #0f1117;
+    --surface: #1a1d27;
+    --surface2:#1f2335;
+    --border:  #2a2d3e;
+    --text:    #e2e8f0;
+    --muted:   #64748b;
+    --blue:    #3b82f6;
+    --amber:   #f59e0b;
+    --red:     #ef4444;
+    --green:   #22c55e;
+    --purple:  #a855f7;
+    --orange:  #f97316;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── Header ───────────────────────────────────────────────── */
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 12px 28px; display: flex; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); transition: all .5s; }
+  .logo-dot.live { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .logo h1 { font-size: 17px; font-weight: 600; }
+  .logo span { font-size: 11px; color: var(--muted); margin-left: 4px; }
+  #live-clock { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: 1px; }
+
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .info-chip { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .badge { padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .badge-ok   { background: rgba(34,197,94,.15);  color: var(--green); }
+  .badge-warn { background: rgba(239,68,68,.15);   color: var(--red);   }
+  .alert-badge { background: var(--red); color: #fff; border-radius: 20px; font-size: 11px; font-weight: 700; padding: 3px 10px; display: none; }
+  .rssi-chip { font-size: 11px; color: var(--muted); display: none; }
+  .btn-icon {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 13px;
+    transition: background .2s; white-space: nowrap;
+  }
+  .btn-icon:hover { background: var(--border); }
+  .btn-icon.active { border-color: var(--green); color: var(--green); }
+
+  /* ── Layout ──────────────────────────────────────────────── */
+  main { padding: 20px 28px; max-width: 1440px; margin: 0 auto; }
+
+  /* ── Section IA ─────────────────────────────────────────── */
+  .ai-section { margin-bottom: 20px; }
+  .ai-section-title {
+    font-size: 13px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .06em; margin-bottom: 12px;
+  }
+  .ai-status-row {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    gap: 12px; margin-bottom: 14px;
+  }
+  @media (max-width: 900px) { .ai-status-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 600px) { .ai-status-row { grid-template-columns: 1fr 1fr; } }
+  .ai-stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+    transition: border-color .3s;
+  }
+  .ai-stat-card.anomalie { border-color: var(--red); }
+  .ai-stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+  .ai-stat-val   { font-size: 16px; font-weight: 600; }
+  .ai-stat-val.ok     { color: var(--green); }
+  .ai-stat-val.warn   { color: var(--amber); }
+  .ai-stat-val.danger { color: var(--red);   }
+  .ai-charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .ai-charts-row { grid-template-columns: 1fr; } }
+
+  /* ── Alerte banner ───────────────────────────────────────── */
+  .alerte-banner {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.5);
+    border-radius: 10px; padding: 12px 18px; margin-bottom: 20px;
+    color: var(--red); font-weight: 500; font-size: 14px;
+    animation: blink-border 1s infinite;
+  }
+  .alerte-banner.hidden { display: none; }
+  @keyframes blink-border { 0%,100%{border-color:rgba(239,68,68,.35)} 50%{border-color:var(--red)} }
+  .alerte-dismiss { margin-left: auto; background: none; border: none; color: var(--red); cursor: pointer; font-size: 18px; padding: 2px 4px; }
+
+  /* ── Cards ───────────────────────────────────────────────── */
+  .cards-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 20px;
+    transition: border-color .4s, box-shadow .4s, background .4s;
+    position: relative; overflow: hidden;
+  }
+  .card.alert { border-color: var(--red); box-shadow: 0 0 24px rgba(239,68,68,.18); }
+  @keyframes card-flash { 0%{background:rgba(255,255,255,.05)} 100%{background:var(--surface)} }
+  .card.flash { animation: card-flash .7s ease-out; }
+
+  .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .card-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  .card-icon { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+  .icon-temp { background: rgba(239,68,68,.15); }
+  .icon-hum  { background: rgba(59,130,246,.15); }
+  .icon-gaz  { background: rgba(245,158,11,.15); }
+  .icon-pir  { background: rgba(168,85,247,.15); }
+
+  .card-main { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+  .card-value { font-size: 36px; font-weight: 700; line-height: 1; }
+  .card-unit  { font-size: 15px; font-weight: 400; color: var(--muted); }
+  .val-temp { color: var(--red);    }
+  .val-hum  { color: var(--blue);   }
+  .val-gaz  { color: var(--amber);  }
+  .val-pir  { color: var(--purple); }
+
+  /* Flèche de tendance ──────────────────────────────────────── */
+  .trend {
+    font-size: 11px; font-weight: 600; padding: 2px 7px;
+    border-radius: 20px; white-space: nowrap; align-self: center;
+  }
+  .trend-up   { background: rgba(239,68,68,.15);  color: var(--red); }
+  .trend-down { background: rgba(59,130,246,.15); color: var(--blue); }
+  .trend-ok   { background: rgba(34,197,94,.12);  color: var(--green); }
+  .trend-neutral { background: var(--border); color: var(--muted); }
+
+  /* Sparkline ────────────────────────────────────────────────── */
+  .sparkline { display: block; width: 100%; height: 34px; margin: 8px 0 6px; }
+
+  /* Gauge bar dans la card gaz ─────────────────────────────── */
+  .gauge-bar  { height: 6px; border-radius: 3px; background: var(--border); margin: 6px 0; overflow: hidden; }
+  .gauge-fill { height: 100%; border-radius: 3px; transition: width .6s ease, background .6s; }
+
+  /* Présence ─────────────────────────────────────────────────── */
+  .presence-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 8px; vertical-align: middle; transition: all .4s; }
+  .presence-dot.active { background: var(--green); box-shadow: 0 0 12px var(--green); }
+  @keyframes ring { 0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)} 100%{box-shadow:0 0 0 14px rgba(34,197,94,0)} }
+  .presence-dot.active { animation: ring 1.4s ease-out infinite; }
+
+  .card-sub { font-size: 12px; color: var(--muted); }
+
+  /* ── Stats bar ────────────────────────────────────────────── */
+  .stats-bar {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 22px; margin-bottom: 20px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  }
+  .stats-bar-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin-right: 12px; white-space: nowrap; }
+  .stat-item { display: flex; flex-direction: column; align-items: center; padding: 3px 14px; flex: 1; min-width: 76px; }
+  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .7px; margin-bottom: 2px; }
+  .stat-val { font-size: 16px; font-weight: 700; color: var(--text); }
+  .stat-val.danger { color: var(--red); }
+  .stat-sep { width: 1px; height: 32px; background: var(--border); flex-shrink: 0; margin: 0 4px; }
+
+  /* ── Charts grid ─────────────────────────────────────────── */
+  .charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 22px; }
+  .chart-title { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--text); }
+  .chart-title span { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+
+  /* ── Gauge gaz (demi-cercle) ─────────────────────────────── */
+  .gauge-wrap { position: relative; height: 150px; margin-bottom: 8px; }
+  .gauge-wrap canvas { position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }
+  .gauge-overlay {
+    position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
+    text-align: center; pointer-events: none; width: 100%;
+  }
+  .gauge-num { font-size: 34px; font-weight: 800; line-height: 1; transition: color .5s; }
+  .gauge-unit { font-size: 14px; color: var(--muted); }
+  .gauge-status { font-size: 12px; font-weight: 600; margin-top: 2px; transition: color .5s; }
+
+  /* Légende gauge ─────────────────────────────────────────── */
+  .gauge-legend { display: flex; justify-content: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+  .gl-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .gl-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Mini historique gaz ──────────────────────────────────── */
+  .gas-history-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+
+  /* ── Section collapsible ─────────────────────────────────── */
+  .section-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 20px; overflow: hidden; }
+  .section-header { display: flex; align-items: center; gap: 10px; padding: 14px 22px; cursor: pointer; user-select: none; }
+  .section-header:hover { background: rgba(255,255,255,.02); }
+  .section-title { font-size: 14px; font-weight: 600; flex: 1; }
+  .section-count { background: var(--border); border-radius: 20px; padding: 2px 10px; font-size: 11px; color: var(--muted); }
+  .section-count.has-alerts { background: rgba(239,68,68,.2); color: var(--red); }
+  .chevron { color: var(--muted); font-size: 13px; transition: transform .25s; }
+  .chevron.open { transform: rotate(180deg); }
+  .section-body { padding: 0 22px 16px; }
+  .section-body.collapsed { display: none; }
+
+  /* ── Alertes liste ───────────────────────────────────────── */
+  .alerte-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; border: 1px solid transparent; }
+  .alerte-item.gaz  { background: rgba(245,158,11,.08); border-color: rgba(245,158,11,.2); }
+  .alerte-item.temp { background: rgba(239,68,68,.08);  border-color: rgba(239,68,68,.2);  }
+  .alerte-msg  { flex: 1; font-weight: 500; }
+  .alerte-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .no-alerts { color: var(--muted); font-size: 13px; padding: 14px 0; text-align: center; }
+
+  /* ── Tableau ─────────────────────────────────────────────── */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+  td { padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,.04); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  tr.row-alert td { background: rgba(239,68,68,.04); }
+  tr.row-alert:hover td { background: rgba(239,68,68,.08); }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 500; }
+  .pill-ok   { background: rgba(34,197,94,.15);  color: var(--green);  }
+  .pill-warn { background: rgba(239,68,68,.15);   color: var(--red);    }
+  .pill-pres { background: rgba(168,85,247,.15);  color: var(--purple); }
+  .pill-none { background: rgba(100,116,139,.15); color: var(--muted);  }
+  .rssi-dot  { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+
+  /* ── Responsive ──────────────────────────────────────────── */
+  @media (max-width: 1100px) {
+    .cards-grid  { grid-template-columns: repeat(2, 1fr); }
+    .charts-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    main   { padding: 12px 14px; }
+    header { padding: 10px 14px; }
+    .cards-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .card  { padding: 12px 14px; }
+    .card-value { font-size: 26px; }
+    #live-clock { display: none; }
+    .stats-bar  { flex-direction: column; }
+    .stat-sep   { width: 100%; height: 1px; margin: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════════════ HEADER ══════════════════════════════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-dot" id="live-dot"></div>
+    <h1>IoT Cuisine <span>v2</span></h1>
+    <span id="live-clock" style="margin-left:12px">--:--:--</span>
+  </div>
+  <div class="header-right">
+    <span class="info-chip" id="data-count">0 mesure</span>
+    <span class="rssi-chip" id="rssi-chip"></span>
+    <span class="alert-badge" id="alert-badge"></span>
+    <span class="info-chip" id="last-update">En attente...</span>
+    <button class="btn-icon" id="btn-sound">🔔 Son</button>
+    <button class="btn-icon" id="btn-export">⬇ CSV</button>
+    <span class="badge badge-warn" id="connexion-status">⚡ Connexion...</span>
+  </div>
+</header>
+
+<main>
+
+<!-- ══════════════ ALERTE BANNER ══════════════════════════════════════════════ -->
+<div class="alerte-banner hidden" id="alerte-banner">
+  <span id="alerte-icon">⚠️</span>
+  <strong id="alerte-msg">—</strong>
+  <button class="alerte-dismiss" id="alerte-dismiss">✕</button>
+</div>
+
+<!-- ══════════════ CARTES MÉTRIQUES ═══════════════════════════════════════════ -->
+<div class="cards-grid">
+
+  <!-- Température -->
+  <div class="card" id="card-temp">
+    <div class="card-header">
+      <span class="card-label"> arije</span>
+      <div class="card-icon icon-temp">🌡️</div>
+    </div>
+    <div class="card-main">
+      <div class="card-value val-temp"><span id="val-temp">--</span><span class="card-unit">°C</span></div>
+      <span class="trend trend-neutral" id="trend-temp">→</span>
+    </div>
+    <canvas class="sparkline" id="spark-temp" height="34"></canvas>
+    <div class="card-sub" id="sub-temp">En attente...</div>
+  </div>
+
+  <!-- Humidité -->
+  <div class="card" id="card-hum">
+    <div class="card-header">
+      <span class="card-label">Humidité</span>
+      <div class="card-icon icon-hum">💧</div>
+    </div>
+    <div class="card-main">
+      <div class="card-value val-hum"><span id="val-hum">--</span><span class="card-unit">%</span></div>
+      <span class="trend trend-neutral" id="trend-hum">→</span>
+    </div>
+    <canvas class="sparkline" id="spark-hum" height="34"></canvas>
+    <div class="card-sub" id="sub-hum">Confort : 40–60%</div>
+  </div>
+
+  <!-- Gaz -->
+  <div class="card" id="card-gaz">
+    <div class="card-header">
+      <span class="card-label">Gaz MQ-4</span>
+      <div class="card-icon icon-gaz">🔥</div>
+    </div>
+    <div class="card-main">
+      <div class="card-value val-gaz"><span id="val-gaz">--</span><span class="card-unit">%</span></div>
+      <span class="trend trend-neutral" id="trend-gaz">→</span>
+    </div>
+    <div class="gauge-bar"><div class="gauge-fill" id="gauge-gaz" style="width:0%"></div></div>
+    <div class="card-sub" id="sub-gaz">Seuil alerte : 61%</div>
+  </div>
+
+  <!-- Présence -->
+  <div class="card" id="card-pir">
+    <div class="card-header">
+      <span class="card-label">Présence PIR</span>
+      <div class="card-icon icon-pir">👤</div>
+    </div>
+    <div class="card-value val-pir" style="font-size:20px; padding:10px 0 8px">
+      <span class="presence-dot" id="pir-dot"></span>
+      <span id="val-pir">--</span>
+    </div>
+    <div class="card-sub" id="sub-pir">Capteur HC-SR501</div>
+  </div>
+
+</div>
+
+<!-- ══════════════ BARRE DE STATISTIQUES ══════════════════════════════════════ -->
+<div class="stats-bar">
+  <span class="stats-bar-title">Session</span>
+  <div class="stat-item"><span class="stat-label">T° Min</span><span class="stat-val" id="s-temp-min">—</span></div>
+  <div class="stat-item"><span class="stat-label">T° Moy</span><span class="stat-val" id="s-temp-avg">—</span></div>
+  <div class="stat-item"><span class="stat-label">T° Max</span><span class="stat-val" id="s-temp-max">—</span></div>
+  <div class="stat-sep"></div>
+  <div class="stat-item"><span class="stat-label">H% Min</span><span class="stat-val" id="s-hum-min">—</span></div>
+  <div class="stat-item"><span class="stat-label">H% Moy</span><span class="stat-val" id="s-hum-avg">—</span></div>
+  <div class="stat-item"><span class="stat-label">H% Max</span><span class="stat-val" id="s-hum-max">—</span></div>
+  <div class="stat-sep"></div>
+  <div class="stat-item"><span class="stat-label">Gaz Max</span><span class="stat-val" id="s-gaz-max">—</span></div>
+  <div class="stat-sep"></div>
+  <div class="stat-item"><span class="stat-label">Alertes</span><span class="stat-val danger" id="s-alertes">0</span></div>
+</div>
+
+<!-- ══════════════ GRAPHIQUES ═════════════════════════════════════════════════ -->
+<div class="charts-grid">
+
+  <!-- Température & Humidité (ligne avec gradients) -->
+  <div class="chart-card">
+    <div class="chart-title">Température &amp; Humidité <span>— 2 dernières minutes</span></div>
+    <canvas id="chart-th" height="155"></canvas>
+  </div>
+
+  <!-- Jauge gaz demi-cercle -->
+  <div class="chart-card">
+    <div class="chart-title">Niveau de gaz <span>— MQ-4 méthane</span></div>
+    <div class="gauge-wrap">
+      <canvas id="chart-gaz-gauge"></canvas>
+      <div class="gauge-overlay">
+        <div class="gauge-num" id="gauge-num">--</div>
+        <div class="gauge-unit">% méthane</div>
+        <div class="gauge-status" id="gauge-status">—</div>
+      </div>
+    </div>
+    <div class="gauge-legend">
+      <div class="gl-item"><span class="gl-dot" style="background:#22c55e"></span>Normal &lt;30%</div>
+      <div class="gl-item"><span class="gl-dot" style="background:#f59e0b"></span>Attention 30–61%</div>
+      <div class="gl-item"><span class="gl-dot" style="background:#ef4444"></span>Danger &gt;61%</div>
+    </div>
+    <div class="gas-history-label">Historique récent</div>
+    <canvas id="chart-gaz-line" height="60"></canvas>
+  </div>
+
+</div>
+
+<!-- ══════════════ ANALYSE IA ══════════════════════════════════════════════ -->
+<div class="ai-section">
+  <div class="ai-section-title">🤖 Analyse IA — Détection &amp; Prévision</div>
+
+  <!-- Cartes statuts -->
+  <div class="ai-status-row">
+    <div class="ai-stat-card" id="ai-card-model">
+      <div class="ai-stat-label">Modèle</div>
+      <div class="ai-stat-val warn" id="ai-model-status">Chargement...</div>
+    </div>
+    <div class="ai-stat-card" id="ai-card-last">
+      <div class="ai-stat-label">Dernière lecture</div>
+      <div class="ai-stat-val" id="ai-last-verdict">—</div>
+    </div>
+    <div class="ai-stat-card">
+      <div class="ai-stat-label">Anomalies détectées</div>
+      <div class="ai-stat-val" id="ai-anomaly-count">0</div>
+    </div>
+    <div class="ai-stat-card">
+      <div class="ai-stat-label">Prévision gaz (20s)</div>
+      <div class="ai-stat-val" id="ai-forecast-gaz-val">—</div>
+    </div>
+    <div class="ai-stat-card">
+      <div class="ai-stat-label">Prévision temp (20s)</div>
+      <div class="ai-stat-val" id="ai-forecast-temp-val">—</div>
+    </div>
+  </div>
+
+  <!-- Graphiques IA -->
+  <div class="ai-charts-row">
+    <div class="chart-card">
+      <div class="chart-title">Détection d'anomalies <span>— Isolation Forest · points rouges = anomalie</span></div>
+      <canvas id="chart-anomaly" height="130"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Prévision gaz <span>— prochaines 20 secondes (bande de confiance 95%)</span></div>
+      <canvas id="chart-forecast" height="130"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ HISTORIQUE ALERTES ════════════════════════════════════════ -->
+<div class="section-card">
+  <div class="section-header" id="alertes-toggle">
+    <span class="section-title">⚠️ Historique des alertes</span>
+    <span class="section-count" id="alertes-count-badge">0</span>
+    <span class="chevron" id="alertes-chevron">▾</span>
+  </div>
+  <div class="section-body collapsed" id="alertes-body">
+    <div id="alertes-list"><p class="no-alerts">Aucune alerte enregistrée</p></div>
+  </div>
+</div>
+
+<!-- ══════════════ TABLEAU HISTORIQUE ════════════════════════════════════════ -->
+<div class="section-card">
+  <div class="section-header" id="table-toggle">
+    <span class="section-title">📋 Historique des mesures</span>
+    <span class="section-count" id="table-count-badge">0</span>
+    <span class="chevron open" id="table-chevron">▾</span>
+  </div>
+  <div class="section-body" id="table-body-wrapper">
+    <table>
+      <thead><tr>
+        <th>Heure</th><th>Temp (°C)</th><th>Humidité (%)</th>
+        <th>Gaz (%)</th><th>Présence</th><th>WiFi</th><th>Statut</th>
+      </tr></thead>
+      <tbody id="table-body">
+        <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:20px">En attente de données...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+</main>
+
+<script>
+// ─── Config ──────────────────────────────────────────────────────────────────
+const MAX_POINTS = 30;
+const MAX_ROWS   = 25;
+let soundEnabled = false;
+let totalAlertes = 0;
+let totalMesures = 0;
+let allData      = [];
+let lastPresenceTime = null;
+
+// Historique par capteur pour sparklines et tendances
+let tempData = [], humData = [], gazData = [], labels = [];
+
+// ─── Horloge en temps réel ────────────────────────────────────────────────────
+function tickClock() {
+  document.getElementById('live-clock').textContent =
+    new Date().toLocaleTimeString('fr-FR');
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// ─── Minuteur présence ────────────────────────────────────────────────────────
+function updatePresenceTimer() {
+  if (!lastPresenceTime) return;
+  const sec = Math.floor((Date.now() - lastPresenceTime) / 1000);
+  const el = document.getElementById('sub-pir');
+  if (sec < 60) el.textContent = `Vu il y a ${sec}s`;
+  else el.textContent = `Vu il y a ${Math.floor(sec/60)}min ${sec % 60}s`;
+}
+setInterval(updatePresenceTimer, 1000);
+
+// ─── Sparklines (dessin canvas personnalisé) ──────────────────────────────────
+function drawSparkline(canvasId, data, color) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || data.length < 2) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.offsetWidth;
+  const h = 34;
+  canvas.width  = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const slice = data.slice(-20);
+  const minV = Math.min(...slice);
+  const maxV = Math.max(...slice);
+  const range = maxV - minV || 1;
+  const pts = slice.map((v, i) => ({
+    x: (i / (slice.length - 1)) * w,
+    y: h - ((v - minV) / range) * (h - 6) - 3
+  }));
+
+  // Bezier fill
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color + '44');
+  grad.addColorStop(1, color + '00');
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) {
+    const cx = (pts[i-1].x + pts[i].x) / 2;
+    ctx.bezierCurveTo(cx, pts[i-1].y, cx, pts[i].y, pts[i].x, pts[i].y);
+  }
+  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+
+  // Bezier line
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) {
+    const cx = (pts[i-1].x + pts[i].x) / 2;
+    ctx.bezierCurveTo(cx, pts[i-1].y, cx, pts[i].y, pts[i].x, pts[i].y);
+  }
+  ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.stroke();
+
+  // Point final
+  if (pts.length) {
+    ctx.beginPath();
+    ctx.arc(pts[pts.length-1].x, pts[pts.length-1].y, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = color; ctx.fill();
+  }
+}
+
+// ─── Indicateur de tendance ───────────────────────────────────────────────────
+function renderTrend(elId, arr, upIsBad = false) {
+  const el = document.getElementById(elId);
+  if (!el || arr.length < 4) return;
+  const slice = arr.slice(-6);
+  const delta = slice[slice.length - 1] - slice[0];
+  const abs   = Math.abs(delta);
+  if (abs < 0.3) {
+    el.textContent = '→';
+    el.className = 'trend trend-neutral';
+    return;
+  }
+  const up = delta > 0;
+  const bad = upIsBad ? up : false;
+  el.textContent = `${up ? '↑' : '↓'} ${abs.toFixed(1)}`;
+  el.className = `trend ${bad ? 'trend-up' : up ? 'trend-up' : 'trend-down'}`;
+}
+
+// ─── Couleur de confort température ──────────────────────────────────────────
+function tempConfort(t) {
+  if (t < 10) return { txt: 'Très froid', bg: 'rgba(96,165,250,.06)',  color: '#60a5fa' };
+  if (t < 18) return { txt: 'Froid',      bg: 'rgba(147,197,253,.05)', color: '#93c5fd' };
+  if (t < 24) return { txt: 'Confortable',bg: 'rgba(34,197,94,.05)',   color: '#22c55e' };
+  if (t < 30) return { txt: 'Chaud',      bg: 'rgba(245,158,11,.06)',  color: '#f59e0b' };
+  if (t < 40) return { txt: 'Très chaud', bg: 'rgba(249,115,22,.07)',  color: '#f97316' };
+  return             { txt: '⚠️ Critique', bg: 'rgba(239,68,68,.08)',   color: '#ef4444' };
+}
+
+// ─── Beep son ─────────────────────────────────────────────────────────────────
+function beep() {
+  if (!soundEnabled) return;
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ac.createOscillator();
+    const g   = ac.createGain();
+    osc.connect(g); g.connect(ac.destination);
+    osc.frequency.value = 880;
+    g.gain.setValueAtTime(0.25, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.6);
+    osc.start(ac.currentTime); osc.stop(ac.currentTime + 0.6);
+  } catch(e){}
+}
+
+// ─── Export CSV ───────────────────────────────────────────────────────────────
+function exportCSV() {
+  if (!allData.length) return alert('Aucune donnée à exporter.');
+  const hdr = ['Date','Heure','Temp °C','Humidité %','Gaz %','Présence','Alerte Gaz','Alerte Temp'];
+  const rows = allData.map(d => [
+    d.date||'', d.timestamp, d.temp, d.hum, d.gaz_pct,
+    d.presence?'OUI':'NON', d.alerte_gaz?'OUI':'NON', d.alerte_temp?'OUI':'NON'
+  ]);
+  const csv = [hdr,...rows].map(r=>r.join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));
+  a.download = `iot_cuisine_${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+// ─── Chart Temp/Hum (ligne avec gradients) ────────────────────────────────────
+const gradientPlugin = {
+  id: 'gradientFill',
+  afterLayout(chart) {
+    const { ctx, chartArea } = chart;
+    if (!chartArea) return;
+    const g0 = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+    g0.addColorStop(0, 'rgba(239,68,68,.35)'); g0.addColorStop(1, 'rgba(239,68,68,.01)');
+    const g1 = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+    g1.addColorStop(0, 'rgba(59,130,246,.35)'); g1.addColorStop(1, 'rgba(59,130,246,.01)');
+    chart.data.datasets[0].backgroundColor = g0;
+    chart.data.datasets[1].backgroundColor = g1;
+  }
+};
+
+Chart.defaults.color       = '#64748b';
+Chart.defaults.borderColor = '#2a2d3e';
+
+const chartTH = new Chart(document.getElementById('chart-th'), {
+  type: 'line',
+  plugins: [gradientPlugin],
+  data: {
+    labels,
+    datasets: [
+      { label:'Température (°C)', data:tempData, borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,.2)',
+        borderWidth:2, pointRadius:2, pointHoverRadius:5, fill:true, tension:0.4, yAxisID:'y' },
+      { label:'Humidité (%)',      data:humData,  borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,.2)',
+        borderWidth:2, pointRadius:2, pointHoverRadius:5, fill:true, tension:0.4, yAxisID:'y1' }
+    ]
+  },
+  options: {
+    responsive: true,
+    interaction: { mode:'index', intersect:false },
+    plugins: {
+      legend: { position:'top', labels:{ boxWidth:12, padding:16, usePointStyle:true } },
+      tooltip: {
+        backgroundColor:'rgba(26,29,39,.95)', borderColor:'#2a2d3e', borderWidth:1,
+        padding:10, cornerRadius:8
+      },
+      annotation: {
+        annotations: {
+          seuilTemp: {
+            type:'line', yScaleID:'y', yMin:50, yMax:50,
+            borderColor:'rgba(239,68,68,.6)', borderWidth:1.5, borderDash:[5,4],
+            label:{ display:true, content:'Seuil 50°C', position:'end', color:'#ef4444', font:{size:10}, padding:4 }
+          }
+        }
+      }
+    },
+    scales: {
+      x:  { grid:{color:'#2a2d3e'}, ticks:{maxTicksLimit:8} },
+      y:  { grid:{color:'#2a2d3e'}, position:'left',  title:{display:true,text:'°C',color:'#64748b'} },
+      y1: { grid:{drawOnChartArea:false}, position:'right', min:0, max:100, title:{display:true,text:'%',color:'#64748b'} }
+    }
+  }
+});
+
+// ─── Jauge gaz demi-cercle ────────────────────────────────────────────────────
+const gaugeChart = new Chart(document.getElementById('chart-gaz-gauge'), {
+  type: 'doughnut',
+  data: {
+    datasets: [{ data:[0,100], backgroundColor:['#22c55e','#2a2d3e'], borderWidth:0, borderRadius:6 }]
+  },
+  options: {
+    rotation: -90, circumference: 180, cutout: '82%',
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend:{display:false}, tooltip:{enabled:false} },
+    animation: { duration:600, easing:'easeInOutQuart' }
+  }
+});
+
+function updateGauge(pct) {
+  const p = Math.min(pct, 100);
+  const color = p > 61 ? '#ef4444' : p > 30 ? '#f59e0b' : '#22c55e';
+  gaugeChart.data.datasets[0].data = [p, 100 - p];
+  gaugeChart.data.datasets[0].backgroundColor = [color, '#2a2d3e'];
+  gaugeChart.update();
+  const num = document.getElementById('gauge-num');
+  const status = document.getElementById('gauge-status');
+  num.textContent = p.toFixed(1);
+  num.style.color = color;
+  status.textContent = p > 61 ? '⚠️ DANGER — fuite possible' : p > 30 ? '⚡ Attention' : '✓ Normal';
+  status.style.color = color;
+}
+
+// ─── Mini historique gaz (ligne fine) ─────────────────────────────────────────
+const chartGazLine = new Chart(document.getElementById('chart-gaz-line'), {
+  type: 'line',
+  data: { labels, datasets:[{
+    data:gazData, borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,.1)',
+    borderWidth:1.5, pointRadius:0, fill:true, tension:0.4
+  }]},
+  options: {
+    responsive:true,
+    plugins:{ legend:{display:false}, tooltip:{enabled:false},
+      annotation:{ annotations:{ s:{
+        type:'line', yMin:61, yMax:61,
+        borderColor:'rgba(239,68,68,.6)', borderWidth:1, borderDash:[4,3]
+      }}}
+    },
+    scales: {
+      x:{ display:false },
+      y:{ grid:{color:'#2a2d3e'}, min:0, max:100, ticks:{maxTicksLimit:4, font:{size:10}} }
+    }
+  }
+});
+
+// ─── Stats de session ─────────────────────────────────────────────────────────
+function mettreAJourStats(s) {
+  const f = (v,u) => v!=null ? v.toFixed(1)+(u||'') : '—';
+  document.getElementById('s-temp-min').textContent = f(s.temp_min,'°');
+  document.getElementById('s-temp-avg').textContent = f(s.temp_avg,'°');
+  document.getElementById('s-temp-max').textContent = f(s.temp_max,'°');
+  document.getElementById('s-hum-min').textContent  = f(s.hum_min,'%');
+  document.getElementById('s-hum-avg').textContent  = f(s.hum_avg,'%');
+  document.getElementById('s-hum-max').textContent  = f(s.hum_max,'%');
+  document.getElementById('s-gaz-max').textContent  = f(s.gaz_max,'%');
+  document.getElementById('s-alertes').textContent  = s.alertes||0;
+  totalAlertes = s.alertes||0;
+  majBadge();
+}
+
+function majBadge() {
+  const b = document.getElementById('alert-badge');
+  if (totalAlertes > 0) {
+    b.style.display = 'inline-block';
+    b.textContent   = totalAlertes + ' alerte' + (totalAlertes>1?'s':'');
+  } else b.style.display = 'none';
+}
+
+// ─── Alertes ─────────────────────────────────────────────────────────────────
+function ajouterAlerteUI(a) {
+  const list  = document.getElementById('alertes-list');
+  const empty = list.querySelector('.no-alerts');
+  if (empty) empty.remove();
+  const div = document.createElement('div');
+  div.className = `alerte-item ${a.type}`;
+  div.innerHTML = `
+    <span style="font-size:16px">${a.type==='gaz'?'🔥':'🌡️'}</span>
+    <span class="alerte-msg">${a.message}</span>
+    <span class="alerte-time">${a.date||''} ${a.timestamp}</span>`;
+  list.prepend(div);
+  while (list.children.length > 30) list.removeChild(list.lastChild);
+  const badge = document.getElementById('alertes-count-badge');
+  badge.textContent = list.children.length;
+  badge.className   = 'section-count has-alerts';
+}
+
+function initialiserAlertes(arr) { arr.slice().reverse().forEach(ajouterAlerteUI); }
+
+// ─── Flash card ───────────────────────────────────────────────────────────────
+function flashCard(id) {
+  const c = document.getElementById(id);
+  c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
+}
+
+// ─── Mise à jour principale ───────────────────────────────────────────────────
+function mettreAJour(d) {
+  // Valeurs
+  document.getElementById('val-temp').textContent = d.temp.toFixed(1);
+  document.getElementById('val-hum').textContent  = d.hum.toFixed(1);
+  document.getElementById('val-gaz').textContent  = d.gaz_pct.toFixed(1);
+  document.getElementById('val-pir').textContent  = d.presence ? 'Détectée' : 'Aucune';
+  flashCard('card-temp'); flashCard('card-gaz');
+
+  // Couleur de confort température
+  const cf = tempConfort(d.temp);
+  document.getElementById('card-temp').style.background = cf.bg;
+  const st = document.getElementById('sub-temp');
+  if (d.alerte_temp) st.innerHTML = `<span style="color:var(--red)">⚠️ CRITIQUE</span>`;
+  else st.textContent = cf.txt;
+
+  // Humidité : indicateur confort
+  const subHum = document.getElementById('sub-hum');
+  if (d.hum < 30)      subHum.textContent = 'Air sec (< 30%)';
+  else if (d.hum > 70) subHum.textContent = 'Air très humide (> 70%)';
+  else if (d.hum >= 40 && d.hum <= 60) subHum.textContent = '✓ Confort optimal';
+  else                 subHum.textContent = 'Confort acceptable';
+
+  // Gauge gaz (card linéaire)
+  const pct = Math.min(d.gaz_pct, 100);
+  const gf = document.getElementById('gauge-gaz');
+  gf.style.width = pct + '%';
+  gf.style.background = pct > 61 ? '#ef4444' : pct > 30 ? '#f59e0b' : '#22c55e';
+
+  // Présence
+  document.getElementById('pir-dot').classList.toggle('active', d.presence);
+  if (d.presence) lastPresenceTime = Date.now();
+
+  // RSSI
+  if (d.rssi != null) {
+    const rc = document.getElementById('rssi-chip');
+    rc.style.display = 'inline';
+    const icon = d.rssi > -60 ? '📶' : d.rssi > -75 ? '📶' : '📵';
+    rc.textContent = `${icon} ${d.rssi} dBm`;
+    rc.style.color = d.rssi > -60 ? '#22c55e' : d.rssi > -75 ? '#f59e0b' : '#ef4444';
+  }
+
+  // Alerte banner
+  const msgs = [];
+  if (d.alerte_gaz)  msgs.push('FUITE DE GAZ ! Ouvrez les fenêtres immédiatement.');
+  if (d.alerte_temp) msgs.push(`Température critique : ${d.temp}°C`);
+  if (msgs.length) {
+    document.getElementById('alerte-banner').classList.remove('hidden');
+    document.getElementById('alerte-msg').textContent = msgs.join(' — ');
+    beep();
+  }
+  document.getElementById('card-temp').classList.toggle('alert', d.alerte_temp);
+  document.getElementById('card-gaz').classList.toggle('alert', d.alerte_gaz);
+
+  // Header
+  totalMesures++;
+  allData.push(d);
+  if (allData.length > 500) allData.shift();
+  document.getElementById('data-count').textContent = `${totalMesures} mesure${totalMesures>1?'s':''}`;
+  document.getElementById('last-update').textContent = `Mis à jour : ${d.timestamp}`;
+
+  // Données graphiques
+  if (labels.length >= MAX_POINTS) { labels.shift(); tempData.shift(); humData.shift(); gazData.shift(); }
+  labels.push(d.timestamp);
+  tempData.push(d.temp);
+  humData.push(d.hum);
+  gazData.push(d.gaz_pct);
+
+  chartTH.update('none');
+  updateGauge(d.gaz_pct);
+  chartGazLine.update('none');
+
+  // Sparklines
+  drawSparkline('spark-temp', tempData, '#ef4444');
+  drawSparkline('spark-hum',  humData,  '#3b82f6');
+
+  // Tendances
+  renderTrend('trend-temp', tempData, true);   // hausse = mauvais pour temp
+  renderTrend('trend-hum',  humData,  false);
+  renderTrend('trend-gaz',  gazData,  true);
+
+  // Tableau
+  ajouterLigneTable(d);
+}
+
+// ─── Tableau ─────────────────────────────────────────────────────────────────
+function ajouterLigneTable(d) {
+  const tbody = document.getElementById('table-body');
+  if (tbody.querySelector('td[colspan]')) tbody.innerHTML = '';
+
+  const statut   = d.alerte_gaz || d.alerte_temp
+    ? '<span class="pill pill-warn">⚠ Alerte</span>'
+    : '<span class="pill pill-ok">✓ Normal</span>';
+  const presence = d.presence
+    ? '<span class="pill pill-pres">Détectée</span>'
+    : '<span class="pill pill-none">Aucune</span>';
+  const rssiColor = d.rssi > -60 ? '#22c55e' : '#f59e0b';
+  const rssi = d.rssi != null
+    ? `<span class="rssi-dot" style="background:${rssiColor}"></span>${d.rssi} dBm`
+    : '—';
+
+  const tr = document.createElement('tr');
+  if (d.alerte_gaz || d.alerte_temp) tr.classList.add('row-alert');
+  tr.innerHTML = `
+    <td>${d.timestamp}</td>
+    <td style="color:${tempConfort(d.temp).color}">${d.temp.toFixed(1)}</td>
+    <td>${d.hum.toFixed(1)}</td>
+    <td>${d.gaz_pct.toFixed(1)}</td>
+    <td>${presence}</td><td>${rssi}</td><td>${statut}</td>`;
+  tbody.prepend(tr);
+  while (tbody.children.length > MAX_ROWS) tbody.removeChild(tbody.lastChild);
+  document.getElementById('table-count-badge').textContent = tbody.children.length;
+}
+
+// ─── Collapsibles ────────────────────────────────────────────────────────────
+function collapsible(toggleId, bodyId, chevronId) {
+  document.getElementById(toggleId).addEventListener('click', () => {
+    document.getElementById(bodyId).classList.toggle('collapsed');
+    document.getElementById(chevronId).classList.toggle('open');
+  });
+}
+collapsible('alertes-toggle', 'alertes-body', 'alertes-chevron');
+collapsible('table-toggle', 'table-body-wrapper', 'table-chevron');
+
+// ─── Boutons ──────────────────────────────────────────────────────────────────
+document.getElementById('btn-sound').addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  const btn = document.getElementById('btn-sound');
+  btn.textContent = soundEnabled ? '🔔 Son ON' : '🔕 Son OFF';
+  btn.classList.toggle('active', soundEnabled);
+});
+document.getElementById('btn-export').addEventListener('click', exportCSV);
+document.getElementById('alerte-dismiss').addEventListener('click', () =>
+  document.getElementById('alerte-banner').classList.add('hidden'));
+
+// ─── WebSocket ────────────────────────────────────────────────────────────────
+function connecterWS() {
+  const ws  = new WebSocket(`ws://${location.host}/ws`);
+  const st  = document.getElementById('connexion-status');
+  const dot = document.getElementById('live-dot');
+
+  ws.onopen = () => {
+    st.textContent = '● Connecté'; st.className = 'badge badge-ok';
+    dot.classList.add('live');
+  };
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    switch (msg.type) {
+      case 'historique':
+        labels.length=0; tempData.length=0; humData.length=0; gazData.length=0;
+        allData=[]; totalMesures=0;
+        msg.data.forEach(d => mettreAJour(d));
+        break;
+      case 'live':
+        mettreAJour(msg.data);
+        if (msg.data.ai) traiterAnomalieIA(msg.data.timestamp, msg.data.gaz_pct, msg.data.ai);
+        break;
+      case 'stats':   mettreAJourStats(msg.data); break;
+      case 'alertes': initialiserAlertes(msg.data); break;
+      case 'alerte':  ajouterAlerteUI(msg.data); totalAlertes++; majBadge(); break;
+      case 'forecast': traiterForecast(msg.data); break;
+    }
+  };
+  ws.onclose = () => {
+    st.textContent = '○ Déconnecté...'; st.className = 'badge badge-warn';
+    dot.classList.remove('live');
+    setTimeout(connecterWS, 3000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+connecterWS();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION IA — Graphiques et logique
+// ═══════════════════════════════════════════════════════════════════════════
+
+const MAX_ANOMALY_PTS = 50;
+let anomalyLabels = [], anomalyValues = [], anomalyColors = [], anomalyBorderColors = [];
+let aiAnomalyCount = 0;
+
+// ─── Chart Détection d'anomalies ─────────────────────────────────────────────
+const chartAnomaly = new Chart(document.getElementById('chart-anomaly'), {
+  type: 'line',
+  data: {
+    labels: anomalyLabels,
+    datasets: [{
+      label: 'Gaz %',
+      data: anomalyValues,
+      borderColor: '#a855f7',
+      borderWidth: 1.5,
+      pointBackgroundColor: anomalyColors,
+      pointBorderColor: anomalyBorderColors,
+      pointRadius: 5,
+      pointHoverRadius: 7,
+      fill: false,
+      tension: 0.3,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      annotation: {
+        annotations: {
+          seuil: {
+            type: 'line', yMin: 61, yMax: 61,
+            borderColor: 'rgba(239,68,68,.55)', borderWidth: 1.5, borderDash: [5, 4],
+            label: { display: true, content: 'Seuil 61%', position: 'end', color: '#ef4444', font: { size: 10 }, padding: 4 }
+          }
+        }
+      },
+      tooltip: {
+        callbacks: {
+          label(ctx) {
+            const isAno = anomalyColors[ctx.dataIndex] === 'rgba(239,68,68,0.9)';
+            return `${isAno ? '⚠ Anomalie' : '✓ Normal'} : ${ctx.parsed.y.toFixed(1)}%`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { color: '#2a2d3e' }, ticks: { maxTicksLimit: 7 } },
+      y: { grid: { color: '#2a2d3e' }, min: 0, title: { display: true, text: 'Gaz %', color: '#64748b' } }
+    }
+  }
+});
+
+// ─── Chart Prévision ─────────────────────────────────────────────────────────
+const chartForecast = new Chart(document.getElementById('chart-forecast'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      { // 0 : historique
+        label: 'Historique gaz',
+        data: [], borderColor: '#a855f7', borderWidth: 2,
+        pointRadius: 1, fill: false, tension: 0.3,
+      },
+      { // 1 : prévision
+        label: 'Prévision',
+        data: [], borderColor: '#f59e0b', borderWidth: 2.5, borderDash: [6, 3],
+        pointRadius: 4, pointBackgroundColor: '#f59e0b', fill: false, tension: 0.3,
+      },
+      { // 2 : borne haute (fill vers dataset 3 = bande de confiance)
+        label: 'IC haute',
+        data: [], borderColor: 'transparent',
+        backgroundColor: 'rgba(245,158,11,0.15)', fill: '+1',
+        pointRadius: 0, tension: 0.3,
+      },
+      { // 3 : borne basse
+        label: 'IC basse',
+        data: [], borderColor: 'transparent',
+        backgroundColor: 'rgba(245,158,11,0.15)', fill: false,
+        pointRadius: 0, tension: 0.3,
+      },
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: {
+        display: true,
+        labels: {
+          filter: (item) => item.text !== 'IC haute' && item.text !== 'IC basse',
+          boxWidth: 12, padding: 14, usePointStyle: true,
+        }
+      },
+      annotation: {
+        annotations: {
+          seuil: {
+            type: 'line', yMin: 61, yMax: 61,
+            borderColor: 'rgba(239,68,68,.55)', borderWidth: 1.5, borderDash: [5, 4],
+          }
+        }
+      },
+      tooltip: { backgroundColor: 'rgba(26,29,39,.95)', borderColor: '#2a2d3e', borderWidth: 1 }
+    },
+    scales: {
+      x: { grid: { color: '#2a2d3e' }, ticks: { maxTicksLimit: 9 } },
+      y: { grid: { color: '#2a2d3e' }, title: { display: true, text: 'Gaz %', color: '#64748b' } }
+    }
+  }
+});
+
+// ─── Mise à jour anomalie (par lecture) ──────────────────────────────────────
+function traiterAnomalieIA(ts, gaz_pct, ai) {
+  if (anomalyLabels.length >= MAX_ANOMALY_PTS) {
+    anomalyLabels.shift(); anomalyValues.shift();
+    anomalyColors.shift(); anomalyBorderColors.shift();
+  }
+  anomalyLabels.push(ts || '');
+  anomalyValues.push(typeof gaz_pct === 'number' ? gaz_pct : 0);
+
+  const sev = ai.severite || (ai.anomalie ? 'critique' : 'normal');
+  const colorMap = {
+    critique:  { bg: 'rgba(239,68,68,0.9)',   border: '#ef4444' },
+    attention: { bg: 'rgba(245,158,11,0.85)',  border: '#f59e0b' },
+    normal:    { bg: 'rgba(168,85,247,0.55)',  border: '#a855f7' },
+  };
+  const c = colorMap[sev] || colorMap.normal;
+  anomalyColors.push(c.bg);
+  anomalyBorderColors.push(c.border);
+
+  if (sev !== 'normal') {
+    aiAnomalyCount++;
+    const cnt = document.getElementById('ai-anomaly-count');
+    cnt.textContent = aiAnomalyCount;
+    cnt.className   = `ai-stat-val ${sev === 'critique' ? 'danger' : 'warn'}`;
+    document.getElementById('ai-card-last').classList.add('anomalie');
+  } else {
+    document.getElementById('ai-card-last').classList.remove('anomalie');
+  }
+
+  chartAnomaly.update('none');
+
+  const verdEl = document.getElementById('ai-last-verdict');
+  const sevLabel = { critique: '⚠ Critique', attention: '⚡ Attention', normal: '✓ Normal' };
+  verdEl.textContent = `${sevLabel[sev] || '✓ Normal'} (${ai.score.toFixed(3)})`;
+  verdEl.className   = `ai-stat-val ${sev === 'critique' ? 'danger' : sev === 'attention' ? 'warn' : 'ok'}`;
+}
+
+// ─── Mise à jour prévision (toutes les 30s) ───────────────────────────────────
+function traiterForecast(fc) {
+  if (!fc.gaz || !fc.gaz.predictions.length) return;
+
+  const HIST = 20;
+  const histSlice  = gazData.slice(-HIST);
+  const histLabels = labels.slice(-HIST);
+  const pred       = fc.gaz.predictions;
+  const lower      = fc.gaz.lower;
+  const upper      = fc.gaz.upper;
+  const predLabels = pred.map((_, i) => `+${(i + 1) * fc.interval_s}s`);
+
+  const nullHist = new Array(histSlice.length).fill(null);
+  const nullPred = new Array(pred.length).fill(null);
+
+  chartForecast.data.labels                = [...histLabels, ...predLabels];
+  chartForecast.data.datasets[0].data      = [...histSlice, ...nullPred];
+  chartForecast.data.datasets[1].data      = [...nullHist,  ...pred];
+  chartForecast.data.datasets[2].data      = [...nullHist,  ...upper];
+  chartForecast.data.datasets[3].data      = [...nullHist,  ...lower];
+  chartForecast.update('none');
+
+  // Cards prévision
+  const lastGaz = pred[pred.length - 1];
+  const tendGaz = fc.gaz.tendance;
+  const tendIcon = tendGaz === 'hausse' ? '↑' : tendGaz === 'baisse' ? '↓' : '→';
+  const tendColor = tendGaz === 'hausse' ? 'warn' : tendGaz === 'baisse' ? 'ok' : '';
+  const gEl = document.getElementById('ai-forecast-gaz-val');
+  gEl.textContent = `${lastGaz.toFixed(1)}% ${tendIcon}`;
+  gEl.className   = `ai-stat-val ${tendColor}`;
+
+  if (fc.temp && fc.temp.predictions.length) {
+    const lastTemp = fc.temp.predictions[fc.temp.predictions.length - 1];
+    const tendTemp = fc.temp.tendance;
+    const tEl = document.getElementById('ai-forecast-temp-val');
+    tEl.textContent = `${lastTemp.toFixed(1)}°C ${tendTemp === 'hausse' ? '↑' : tendTemp === 'baisse' ? '↓' : '→'}`;
+    tEl.className   = `ai-stat-val ${tendTemp === 'hausse' ? 'warn' : ''}`;
+  }
+}
+
+// ─── Chargement initial du statut IA ─────────────────────────────────────────
+async function chargerStatutIA() {
+  try {
+    const r = await fetch('/api/ai/status');
+    const d = await r.json();
+    const el = document.getElementById('ai-model-status');
+    if (d.entraine) {
+      el.textContent = `✓ Entraîné (${d.n_echantillons} pts)`;
+      el.className   = 'ai-stat-val ok';
+    } else {
+      el.textContent = '⏳ En attente de données';
+      el.className   = 'ai-stat-val warn';
+    }
+  } catch(e) {}
+
+  // Charger le premier forecast via REST (avant le premier WS forecast)
+  try {
+    const r = await fetch('/api/ai/forecast?steps=10');
+    const d = await r.json();
+    traiterForecast(d);
+  } catch(e) {}
+
+  // Charger les anomalies initiales
+  try {
+    const r = await fetch('/api/ai/anomalies?n=50');
+    const rows = await r.json();
+    rows.forEach(row => {
+      if (anomalyLabels.length >= MAX_ANOMALY_PTS) {
+        anomalyLabels.shift(); anomalyValues.shift();
+        anomalyColors.shift(); anomalyBorderColors.shift();
+      }
+      anomalyLabels.push(row.timestamp || '');
+      anomalyValues.push(row.gaz_pct || 0);
+      if (row.anomalie) {
+        anomalyColors.push('rgba(239,68,68,0.9)'); anomalyBorderColors.push('#ef4444');
+        aiAnomalyCount++;
+      } else {
+        anomalyColors.push('rgba(168,85,247,0.55)'); anomalyBorderColors.push('#a855f7');
+      }
+    });
+    chartAnomaly.update();
+    if (aiAnomalyCount > 0) {
+      document.getElementById('ai-anomaly-count').textContent = aiAnomalyCount;
+      document.getElementById('ai-anomaly-count').className = 'ai-stat-val danger';
+    }
+  } catch(e) {}
+}
+chargerStatutIA();
+
+</script>
+</body>
+</html>

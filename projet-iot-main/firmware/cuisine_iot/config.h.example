@@ -1,0 +1,19 @@
+/**
+ * Configuration ESP32 — COPIER ce fichier en config.h et renseigner vos valeurs.
+ * config.h est dans .gitignore : vos credentials ne seront jamais committés.
+ */
+#pragma once
+
+// ── WiFi ────────────────────────────────────────────────────────────────────
+#define WIFI_SSID       "VOTRE_SSID"
+#define WIFI_PASSWORD   "VOTRE_MOT_DE_PASSE"
+
+// ── Serveur backend ──────────────────────────────────────────────────────────
+#define SERVER_URL      "http://VOTRE_IP_LOCALE:8000/data"
+
+// ── Clé API (optionnel — laisser vide si IOT_API_KEY n'est pas défini) ───────
+#define API_KEY         ""
+
+// ── Seuils locaux (LED d'alerte sur l'ESP32) ─────────────────────────────────
+#define SEUIL_GAZ_ADC   2500    // 0–4095
+#define SEUIL_TEMP_C    50.0f   // °C

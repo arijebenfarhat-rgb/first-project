@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.env
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (ne jamais committer)
+config_secret.h
+secrets.h
+firmware/cuisine_iot/config.h
+
+# Base de données SQLite
+data/*.db
+data/*.db-shm
+data/*.db-wal
+
+# Modèles IA (binaires, régénérés automatiquement au démarrage)
+data/*.joblib
+
+# Documents et fichiers temporaires
+*.rtf
+*.docx
+
+# Logs
+*.log
+logs/
